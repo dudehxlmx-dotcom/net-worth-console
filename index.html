@@ -716,7 +716,7 @@
   /* ---- Savings Plan tab ---- */
   .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
   .plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .plan-table { width: 100%; border-collapse: collapse; min-width: 640px; }
+  .plan-table { width: 100%; border-collapse: collapse; min-width: 760px; }
   .plan-table th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); font-weight: 600; padding: 0 10px 8px; border-bottom: 1px solid var(--border-hairline); white-space: nowrap; }
   .plan-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-hairline); font-size: 12.5px; vertical-align: middle; }
   .plan-table tr:last-child td { border-bottom: none; }
@@ -2409,7 +2409,7 @@ function renderDueTab(content) {
 <script>
 /* ============================================================
    TAB: SAVINGS PLAN
-   7 bank loans (5-yr) serviced by a friend who reimburses you,
+   8 bank loans (5-yr): 7 serviced by a friend who reimburses you, Trust Bank by you alone,
    IRAS tax split with the same friend, and a monthly saving target.
    Everything lives in state.savingsPlan (synced like the rest of state).
    ============================================================ */
@@ -2421,6 +2421,7 @@ const PLAN_BANKS = [
   { key: 'hsbc', name: 'HSBC',               match: ['hsbc'] },
   { key: 'cimb', name: 'CIMB',               match: ['cimb'] },
   { key: 'scb',  name: 'Standard Chartered', match: ['standard', 'chartered'] },
+  { key: 'trust', name: 'Trust Bank',        match: ['trust'], friendSharePct: 0 },   // serviced by you alone
 ];
 
 function defaultSavingsPlan() {
@@ -2431,6 +2432,7 @@ function defaultSavingsPlan() {
     loans: PLAN_BANKS.map(b => ({
       id: 'pl_' + b.key, key: b.key, bank: b.name,
       principal: null, monthlyInstalment: null, tenureMonths: 60, firstPaymentMonth: null,
+      friendSharePct: b.friendSharePct ?? null,   // null = use the default share below
     })),
     tax: { yearOfAssessment: null, totalPayable: null, instalments: 12, firstMonth: null, friendSharePct: 50 },
     cards: [],                   // [{id, label, amount}] -- monthly card spend, typed in by hand
@@ -2474,6 +2476,7 @@ function planLoanActive(l, idx) {
   const r = planLoanRange(l);
   return r ? (idx >= r.start && idx <= r.end) : true;
 }
+function planLoanFriendPct(l, p) { return (l.friendSharePct === null || l.friendSharePct === undefined) ? p.loanSharePct : l.friendSharePct; }
 function planTaxMonthly(t) { return t.totalPayable > 0 ? t.totalPayable / (t.instalments || 12) : 0; }
 function planTaxActive(t, idx) {
   if (!(t.totalPayable > 0)) return false;
@@ -2491,7 +2494,7 @@ function planLiquidCash() {
 }
 function planMonth(p, idx, pay) {
   const loanGross = p.loans.reduce((s, l) => s + (planLoanActive(l, idx) ? l.monthlyInstalment : 0), 0);
-  const loanFriend = loanGross * (p.loanSharePct / 100);
+  const loanFriend = p.loans.reduce((s, l) => s + (planLoanActive(l, idx) ? l.monthlyInstalment * planLoanFriendPct(l, p) / 100 : 0), 0);
   const taxGross = planTaxActive(p.tax, idx) ? planTaxMonthly(p.tax) : 0;
   const taxFriend = taxGross * (p.tax.friendSharePct / 100);
   const cards = p.cards.reduce((s, c) => s + (c.amount || 0), 0);
@@ -2551,6 +2554,7 @@ function setPlanValue(path, raw, type) {
     const l = p.loans.find(x => x.key === parts[1]);
     if (!l) return null;
     if (parts[2] === 'tenureMonths') val = (val === null || val < 1) ? 60 : Math.round(val);
+    if (parts[2] === 'friendSharePct' && val !== null) val = Math.min(100, Math.max(0, val));
     if (val !== null && type === 'number' && val < 0) val = 0;
     l[parts[2]] = val;
     return l[parts[2]];
@@ -2627,11 +2631,11 @@ function renderSavingsPlanTab(content) {
     </div>
 
     <div class="panel" style="margin-bottom:14px;">
-      <div class="panel-header"><div class="panel-title">The 7 bank loans</div><div class="page-meta">5-year plans · you pay first, friend repays</div></div>
+      <div class="panel-header"><div class="panel-title">Bank loans</div><div class="page-meta">8 banks · you pay first, friend repays (except Trust)</div></div>
       <div class="panel-body" style="padding-top:10px;">
         <div class="plan-scroll">
           <table class="plan-table plan-stack">
-            <thead><tr><th>Bank</th><th>Instalment / month (S$)</th><th>First payment month</th><th>Tenure (months)</th><th>Amount borrowed (S$)</th></tr></thead>
+            <thead><tr><th>Bank</th><th>Instalment / month (S$)</th><th>First payment month</th><th>Tenure (months)</th><th>Amount borrowed (S$)</th><th>Friend repays (%)</th></tr></thead>
             <tbody>
               ${p.loans.map(l => {
                 const bank = PLAN_BANKS.find(b => b.key === l.key) || { match: [] };
@@ -2646,18 +2650,19 @@ function renderSavingsPlanTab(content) {
                   <td data-label="First payment month"><input class="field-input" type="month" data-plan="loans.${l.key}.firstPaymentMonth" data-type="text" value="${l.firstPaymentMonth ?? ''}" placeholder="YYYY-MM"></td>
                   <td data-label="Tenure (months)"><input class="field-input" type="number" inputmode="numeric" step="1" min="1" data-plan="loans.${l.key}.tenureMonths" data-type="number" value="${l.tenureMonths ?? 60}"></td>
                   <td data-label="Amount borrowed (S$)"><input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="loans.${l.key}.principal" data-type="number" value="${l.principal ?? ''}" placeholder="—"></td>
+                  <td data-label="Friend repays (%)"><input class="field-input" type="number" inputmode="decimal" step="1" min="0" max="100" data-plan="loans.${l.key}.friendSharePct" data-type="number" value="${l.friendSharePct ?? ''}" placeholder="${p.loanSharePct}"></td>
                 </tr>`;
               }).join('')}
             </tbody>
           </table>
         </div>
         <div class="plan-note" style="margin-top:12px;">
-          Fill these in as you work them out from the statements and CBS report. Banks you leave blank are simply left out of the maths.
+          Fill these in as you work them out from the statements and CBS report. Banks you leave blank are simply left out of the maths. Trust Bank is set to 0% friend share because you pay it yourself; leave the “Friend repays” box blank on any bank to use the default share.
           The "first payment month" lets the plan work out when each loan ends, so your float and tax-adjusted costs drop automatically.
         </div>
         <div class="plan-grid" style="margin-top:14px;">
           <div>
-            <div class="field-label">Share of each instalment your friend repays (%)</div>
+            <div class="field-label">Default share your friend repays (%)</div>
             <input class="field-input" type="number" inputmode="decimal" step="1" min="0" max="100" data-plan="loanSharePct" data-type="number" value="${p.loanSharePct}">
           </div>
         </div>
@@ -2950,7 +2955,7 @@ async function planLogInstalments(kind) {
     p.loans.forEach(l => {
       if (!planLoanActive(l, nowIdx())) return;
       if (p.ledger.some(e => e.kind === 'loan' && e.bank === l.bank && (e.date || '').slice(0, 7) === ym)) { skipped++; return; }
-      p.ledger.push({ id: genId('led'), date: iso, kind: 'loan', bank: l.bank, amount: l.monthlyInstalment, friendPortion: l.monthlyInstalment * p.loanSharePct / 100, note: '' });
+      p.ledger.push({ id: genId('led'), date: iso, kind: 'loan', bank: l.bank, amount: l.monthlyInstalment, friendPortion: l.monthlyInstalment * planLoanFriendPct(l, p) / 100, note: '' });
       added++;
     });
   } else {

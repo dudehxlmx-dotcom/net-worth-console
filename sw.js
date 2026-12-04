@@ -9,13 +9,13 @@
 // straight to the network, untouched. Caching a POST request containing
 // your statement data would be both useless and a bad idea.
 
-const CACHE_NAME = 'networth-console-v1';
+const CACHE_NAME = 'networth-console-v2';
 const APP_SHELL = [
   './index.html',
   './manifest.json',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-512-maskable.png',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-512-maskable.png',
 ];
 
 self.addEventListener('install', (event) => {

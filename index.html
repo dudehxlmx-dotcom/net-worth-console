@@ -10,7 +10,7 @@
 <meta name="theme-color" content="#0A0D10">
 
 <!-- PWA: iOS Safari ignores the manifest for icon/name/status-bar -- needs these separately -->
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Net Worth">
@@ -713,6 +713,28 @@
     background-repeat: no-repeat; background-position: right 10px center; background-size: 13px; padding-right: 30px;
   }
 
+  /* ---- Savings Plan tab ---- */
+  .plan-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+  .plan-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .plan-table { width: 100%; border-collapse: collapse; min-width: 760px; }
+  .plan-table th { text-align: left; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); font-weight: 600; padding: 0 10px 8px; border-bottom: 1px solid var(--border-hairline); white-space: nowrap; }
+  .plan-table td { padding: 8px 10px; border-bottom: 1px solid var(--border-hairline); font-size: 12.5px; vertical-align: middle; }
+  .plan-table tr:last-child td { border-bottom: none; }
+  .plan-table .num { font-family: var(--font-mono); text-align: right; white-space: nowrap; }
+  .plan-table th.num { text-align: right; }
+  .plan-table .field-input { padding: 6px 8px; font-size: 12.5px; min-width: 90px; }
+  .plan-table tr.plan-total td { border-top: 1px solid var(--border-glow); font-weight: 600; }
+  .plan-verdict { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: var(--radius-md); font-size: 13px; line-height: 1.5; margin-top: 16px; }
+  .plan-verdict.good { background: var(--signal-green-dim); color: var(--signal-green); }
+  .plan-verdict.warn { background: var(--signal-amber-dim); color: var(--signal-amber); }
+  .plan-verdict.bad  { background: var(--signal-red-dim); color: var(--signal-red); }
+  .plan-verdict.info { background: var(--signal-blue-dim); color: var(--signal-blue); }
+  .plan-bar { height: 7px; background: var(--bg-panel-raised); border-radius: 4px; overflow: hidden; }
+  .plan-bar > div { height: 100%; background: linear-gradient(90deg, var(--accent-dim), var(--accent)); border-radius: 4px; }
+  .plan-note { font-size: 11.5px; color: var(--ink-faint); line-height: 1.6; }
+  .plan-ledger-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border-hairline); font-size: 12.5px; }
+  .plan-ledger-row:last-child { border-bottom: none; }
+
   /* ---- Responsive ---- */
   @media (max-width: 880px) {
     .summary-strip { grid-template-columns: repeat(2, 1fr); }
@@ -731,6 +753,14 @@
     .card-grid { grid-template-columns: 1fr; }
     .due-row { flex-wrap: wrap; }
     .form-grid-2 { grid-template-columns: 1fr; }
+    .plan-stack { min-width: 0; }
+    .plan-stack thead { display: none; }
+    .plan-stack, .plan-stack tbody, .plan-stack tr, .plan-stack td { display: block; width: 100%; }
+    .plan-stack tr { padding: 12px 0; border-bottom: 1px solid var(--border-hairline); }
+    .plan-stack td { border: none; padding: 4px 0; }
+    .plan-stack td.plan-bankcell { font-size: 14px; padding-bottom: 8px; }
+    .plan-stack td[data-label]::before { content: attr(data-label); display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-faint); font-weight: 600; margin-bottom: 4px; }
+    .plan-stack .field-input { width: 100%; }
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -888,6 +918,7 @@ let activeTab = 'overview';
 
 const TABS = [
   { key: 'overview', label: 'Overview', icon: 'grid' },
+  { key: 'plan', label: 'Savings Plan', icon: 'wallet' },
   { key: 'assets', label: 'Assets', icon: 'trendUp' },
   { key: 'cards', label: 'Cards', icon: 'card' },
   { key: 'accounts', label: 'Accounts', icon: 'bank' },
@@ -911,6 +942,7 @@ const ICONS = {
   target: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></svg>',
   pie: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21.21 15.89A10 10 0 1 1 8 2.83"/><path d="M22 12A10 10 0 0 0 12 2v10z"/></svg>',
   repeat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>',
+  wallet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7H5a2 2 0 0 1 0-4h13v4"/><path d="M3 5v14a2 2 0 0 0 2 2h15V7"/><circle cx="16.5" cy="14" r="1.2"/></svg>',
   shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 6v6c0 5 3.5 8.5 8 10 4.5-1.5 8-5 8-10V6l-8-4z"/><path d="M9 12l2 2 4-4"/></svg>',
 };
 
@@ -925,6 +957,7 @@ function backfillState() {
   if (!state.budgetCategories) state.budgetCategories = JSON.parse(JSON.stringify(SEED_DATA.budgetCategories));
   if (!state.subscriptions) state.subscriptions = [];
   if (!state.creditBureau) state.creditBureau = null;
+  ensureSavingsPlan();
 }
 
 async function loadState() {
@@ -1197,6 +1230,7 @@ function renderAll() {
   content.classList.remove('tab-fade'); void content.offsetWidth; content.classList.add('tab-fade');
 
   if (activeTab === 'overview') renderOverviewTab(content);
+  else if (activeTab === 'plan') renderSavingsPlanTab(content);
   else if (activeTab === 'assets') renderAssetsTab(content);
   else if (activeTab === 'cards') renderCardsTab(content);
   else if (activeTab === 'accounts') renderAccountsTab(content);
@@ -2374,6 +2408,713 @@ function renderDueTab(content) {
 </script>
 <script>
 /* ============================================================
+   TAB: SAVINGS PLAN
+   8 bank loans (5-yr): 7 serviced by a friend who reimburses you, Trust Bank by you alone,
+   IRAS tax split with the same friend, and a monthly saving target.
+   Everything lives in state.savingsPlan (synced like the rest of state).
+   ============================================================ */
+const PLAN_BANKS = [
+  { key: 'dbs',  name: 'DBS',                match: ['dbs'] },
+  { key: 'citi', name: 'Citi',               match: ['citi'] },
+  { key: 'uob',  name: 'UOB',                match: ['uob'] },
+  { key: 'ocbc', name: 'OCBC',               match: ['ocbc'] },
+  { key: 'hsbc', name: 'HSBC',               match: ['hsbc'] },
+  { key: 'cimb', name: 'CIMB',               match: ['cimb'] },
+  { key: 'scb',  name: 'Standard Chartered', match: ['standard', 'chartered'] },
+  { key: 'trust', name: 'Trust Bank',        match: ['trust'], friendSharePct: 0 },   // serviced by you alone
+];
+
+function defaultSavingsPlan() {
+  return {
+    targetMonthly: 1000,
+    monthlyPay: null,            // manual take-home pay; falls back to latest Salary log
+    loanSharePct: 100,           // % of every loan instalment your friend reimburses
+    loans: PLAN_BANKS.map(b => ({
+      id: 'pl_' + b.key, key: b.key, bank: b.name,
+      principal: null, monthlyInstalment: null, tenureMonths: 60, firstPaymentMonth: null,
+      friendSharePct: b.friendSharePct ?? null,   // null = use the default share below
+    })),
+    tax: { yearOfAssessment: null, totalPayable: null, instalments: 12, firstMonth: null, friendSharePct: 50 },
+    cards: [],                   // [{id, label, amount}] -- monthly card spend, typed in by hand
+    otherExpenses: null,         // monthly spend that is NOT on a card (rent, GIRO, cash...)
+    floatMonths: 1,              // months of "fronted" cash to keep on hand
+    emergencyMonths: 3,
+    floatFunded: 0,
+    emergencyFunded: 0,
+    ledger: [],                  // [{id, date, kind:'loan'|'tax'|'repay', bank, amount, friendPortion, note}]
+  };
+}
+
+function ensureSavingsPlan() {
+  const d = defaultSavingsPlan();
+  if (!state.savingsPlan) state.savingsPlan = d;
+  const p = state.savingsPlan;
+  Object.keys(d).forEach(k => { if (p[k] === undefined) p[k] = d[k]; });
+  p.tax = Object.assign({}, d.tax, p.tax || {});
+  d.loans.forEach(dl => { if (!p.loans.find(l => l.key === dl.key)) p.loans.push(dl); });
+  return p;
+}
+
+/* ---------- month arithmetic (month index = year*12 + month0) ---------- */
+function ymToIdx(ym) {
+  if (!ym || !/^\d{4}-\d{2}$/.test(ym)) return null;
+  const [y, m] = ym.split('-').map(Number);
+  return y * 12 + (m - 1);
+}
+function idxToYm(i) { return Math.floor(i / 12) + '-' + String(i % 12 + 1).padStart(2, '0'); }
+function idxLabel(i) { return new Date(Math.floor(i / 12), i % 12, 1).toLocaleDateString('en-SG', { month: 'short', year: 'numeric' }); }
+function nowIdx() { const d = new Date(); return d.getFullYear() * 12 + d.getMonth(); }
+
+/* ---------- plan maths ---------- */
+function planLoanRange(l) {
+  const s = ymToIdx(l.firstPaymentMonth);
+  return s === null ? null : { start: s, end: s + (l.tenureMonths || 60) - 1 };
+}
+// A loan with no start month is treated as running through the whole projection (conservative).
+function planLoanActive(l, idx) {
+  if (!(l.monthlyInstalment > 0)) return false;
+  const r = planLoanRange(l);
+  return r ? (idx >= r.start && idx <= r.end) : true;
+}
+function planLoanFriendPct(l, p) { return (l.friendSharePct === null || l.friendSharePct === undefined) ? p.loanSharePct : l.friendSharePct; }
+function planTaxMonthly(t) { return t.totalPayable > 0 ? t.totalPayable / (t.instalments || 12) : 0; }
+function planTaxActive(t, idx) {
+  if (!(t.totalPayable > 0)) return false;
+  const s = ymToIdx(t.firstMonth);
+  const start = s === null ? nowIdx() : s;
+  return idx >= start && idx < start + (t.instalments || 12);
+}
+function planPay(p) {
+  if (p.monthlyPay !== null && p.monthlyPay !== undefined) return { value: p.monthlyPay, source: 'manual' };
+  const s = calcTotals().latestSalary;
+  return s ? { value: s.balance, source: 'log' } : { value: null, source: null };
+}
+function planLiquidCash() {
+  return state.assets.filter(a => a.category === 'Savings' || a.category === 'Cash').reduce((s, a) => s + (a.balance || 0), 0);
+}
+function planMonth(p, idx, pay) {
+  const loanGross = p.loans.reduce((s, l) => s + (planLoanActive(l, idx) ? l.monthlyInstalment : 0), 0);
+  const loanFriend = p.loans.reduce((s, l) => s + (planLoanActive(l, idx) ? l.monthlyInstalment * planLoanFriendPct(l, p) / 100 : 0), 0);
+  const taxGross = planTaxActive(p.tax, idx) ? planTaxMonthly(p.tax) : 0;
+  const taxFriend = taxGross * (p.tax.friendSharePct / 100);
+  const cards = p.cards.reduce((s, c) => s + (c.amount || 0), 0);
+  const other = p.otherExpenses || 0;
+  const loanOwn = loanGross - loanFriend, taxOwn = taxGross - taxFriend;
+  const spend = cards + other;
+  return {
+    idx, loanGross, loanFriend, loanOwn, taxGross, taxFriend, taxOwn, cards, other, spend,
+    fronted: loanGross + taxGross,            // cash you pay out each month before the friend repays
+    reimb: loanFriend + taxFriend,            // what the friend should send back
+    ownCost: spend + loanOwn + taxOwn,        // what actually stays with you
+    surplus: pay === null ? null : pay - spend - loanOwn - taxOwn,
+    worst: pay === null ? null : pay - spend - loanGross - taxGross,   // if the friend stopped paying everything
+  };
+}
+
+// Waterfall: each month's planned saving fills buckets in order -- float buffer, emergency fund, then your Goals.
+function planSimulate(p, pay, months) {
+  const start = nowIdx();
+  const m0 = planMonth(p, start, pay);
+  const buckets = [
+    { key: 'float', name: 'Loan float buffer', sub: p.floatMonths + ' month' + (p.floatMonths === 1 ? '' : 's') + ' of the instalments + tax you front', target: p.floatMonths * m0.fronted, funded: p.floatFunded || 0 },
+    { key: 'emergency', name: 'Emergency fund', sub: p.emergencyMonths + ' months of your own costs', target: p.emergencyMonths * m0.ownCost, funded: p.emergencyFunded || 0 },
+    ...state.goals.map(g => ({ key: g.id, name: g.name, sub: 'from your Goals tab', target: g.target || 0, funded: g.funded || 0 })),
+  ].map(b => ({ ...b, balance: b.funded, doneAt: null, thisMonth: 0, alreadyFull: b.target > 0 && b.funded >= b.target }));
+
+  const rows = [];
+  let cum = 0;
+  for (let k = 0; k < months; k++) {
+    const m = planMonth(p, start + k, pay);
+    const planned = pay === null ? 0 : Math.min(p.targetMonthly || 0, Math.max(0, m.surplus));
+    let left = planned;
+    buckets.forEach(b => {
+      const a = Math.min(Math.max(0, b.target - b.balance), left);
+      b.balance += a; left -= a;
+      if (k === 0) b.thisMonth = a;
+      if (b.doneAt === null && b.target > 0 && b.balance >= b.target - 0.005) b.doneAt = start + k;
+    });
+    cum += planned;
+    rows.push({ ...m, planned, spare: left, cum });
+  }
+  return { start, buckets, rows };
+}
+
+/* ---------- state setters for inputs ---------- */
+const PLAN_NONNULL = { targetMonthly: 1000, loanSharePct: 100, floatMonths: 1, emergencyMonths: 3, floatFunded: 0, emergencyFunded: 0 };
+
+function setPlanValue(path, raw, type) {
+  const p = ensureSavingsPlan();
+  let val = raw;
+  if (type === 'number') { val = parseFloat(raw); if (isNaN(val)) val = null; }
+  else { val = (raw || '').trim() || null; }
+  const parts = path.split('.');
+  const clampPct = v => v === null ? null : Math.min(100, Math.max(0, v));
+
+  if (parts[0] === 'loans') {
+    const l = p.loans.find(x => x.key === parts[1]);
+    if (!l) return null;
+    if (parts[2] === 'tenureMonths') val = (val === null || val < 1) ? 60 : Math.round(val);
+    if (parts[2] === 'friendSharePct' && val !== null) val = Math.min(100, Math.max(0, val));
+    if (val !== null && type === 'number' && val < 0) val = 0;
+    l[parts[2]] = val;
+    return l[parts[2]];
+  }
+  if (parts[0] === 'tax') {
+    if (parts[1] === 'instalments') val = (val === null || val < 1) ? 12 : Math.min(60, Math.round(val));
+    if (parts[1] === 'friendSharePct') val = clampPct(val === null ? 50 : val);
+    if (parts[1] === 'totalPayable' && val !== null && val < 0) val = 0;
+    p.tax[parts[1]] = val;
+    return val;
+  }
+  if (parts[0] === 'cards') {
+    const c = p.cards.find(x => x.id === parts[1]);
+    if (!c) return null;
+    if (parts[2] === 'amount') { c.amount = (val === null || val < 0) ? 0 : val; return c.amount; }
+    c.label = val || ''; return c.label;
+  }
+  if (path === 'loanSharePct') val = clampPct(val === null ? 100 : val);
+  else if (path === 'floatMonths' || path === 'emergencyMonths') val = (val === null || val < 0) ? PLAN_NONNULL[path] : val;
+  else if (path in PLAN_NONNULL && val === null) val = PLAN_NONNULL[path];
+  if (type === 'number' && val !== null && val < 0) val = 0;
+  p[path] = val;
+  return val;
+}
+
+/* ---------- bank-statement hint (reuses data from Instalment Loans / Upload Statement) ---------- */
+function planStatementHint(bank) {
+  const hits = state.loans.filter(l => {
+    const n = normalizeBank(l.bank);
+    return bank.match.some(m => n.includes(m));
+  });
+  if (!hits.length) return null;
+  const monthly = hits.reduce((s, l) => s + (l.monthlyInstalment || 0), 0);
+  const principals = hits.map(l => l.principal);
+  const principal = principals.every(v => v !== null && v !== undefined) ? principals.reduce((a, b) => a + b, 0) : null;
+  return { count: hits.length, monthly, principal };
+}
+
+/* ---------- main render ---------- */
+function renderSavingsPlanTab(content) {
+  const p = ensureSavingsPlan();
+  const latest = calcTotals().latestSalary;
+
+  content.innerHTML = `
+    <div id="planTop"></div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Your numbers</div><div class="page-meta">type these in — saved automatically</div></div>
+      <div class="panel-body">
+        <div class="plan-grid">
+          <div>
+            <div class="field-label">Monthly take-home pay (S$)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="monthlyPay" data-type="number" value="${p.monthlyPay ?? ''}" placeholder="${latest ? 'from salary log: ' + latest.balance : 'e.g. 4500'}">
+            <div class="plan-note" style="margin-top:5px;">After CPF. ${latest ? 'Leave blank to use your latest logged salary (' + fmtMoney(latest.balance) + ').' : 'Change it any month.'}</div>
+          </div>
+          <div>
+            <div class="field-label">Save at least (S$ / month)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="1" min="0" data-plan="targetMonthly" data-type="number" value="${p.targetMonthly}">
+          </div>
+          <div>
+            <div class="field-label">Other spending, not on a card (S$ / month)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="otherExpenses" data-type="number" value="${p.otherExpenses ?? ''}" placeholder="rent, transport, cash…">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header">
+        <div class="panel-title">Card spending (monthly)</div>
+        <button class="btn btn-sm btn-primary" id="planAddCard">+ Add a card</button>
+      </div>
+      <div class="panel-body" id="planCards"></div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Bank loans</div><div class="page-meta">8 banks · you pay first, friend repays (except Trust)</div></div>
+      <div class="panel-body" style="padding-top:10px;">
+        <div class="plan-scroll">
+          <table class="plan-table plan-stack">
+            <thead><tr><th>Bank</th><th>Instalment / month (S$)</th><th>First payment month</th><th>Tenure (months)</th><th>Amount borrowed (S$)</th><th>Friend repays (%)</th></tr></thead>
+            <tbody>
+              ${p.loans.map(l => {
+                const bank = PLAN_BANKS.find(b => b.key === l.key) || { match: [] };
+                const hint = planStatementHint(bank);
+                const showHint = hint && hint.monthly > 0 && hint.monthly !== l.monthlyInstalment;
+                return `
+                <tr>
+                  <td class="plan-bankcell" style="font-weight:600; white-space:nowrap;">${escapeHtml(l.bank)}
+                    ${showHint ? `<div style="margin-top:3px;"><button class="btn btn-sm btn-ghost" style="padding:2px 8px; font-size:10.5px;" data-use-hint="${l.key}" title="${hint.count} plan(s) found in your uploaded statements">Statements say ${fmtMoney(hint.monthly)} — use</button></div>` : ''}
+                  </td>
+                  <td data-label="Instalment / month (S$)"><input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="loans.${l.key}.monthlyInstalment" data-type="number" value="${l.monthlyInstalment ?? ''}" placeholder="—"></td>
+                  <td data-label="First payment month"><input class="field-input" type="month" data-plan="loans.${l.key}.firstPaymentMonth" data-type="text" value="${l.firstPaymentMonth ?? ''}" placeholder="YYYY-MM"></td>
+                  <td data-label="Tenure (months)"><input class="field-input" type="number" inputmode="numeric" step="1" min="1" data-plan="loans.${l.key}.tenureMonths" data-type="number" value="${l.tenureMonths ?? 60}"></td>
+                  <td data-label="Amount borrowed (S$)"><input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="loans.${l.key}.principal" data-type="number" value="${l.principal ?? ''}" placeholder="—"></td>
+                  <td data-label="Friend repays (%)"><input class="field-input" type="number" inputmode="decimal" step="1" min="0" max="100" data-plan="loans.${l.key}.friendSharePct" data-type="number" value="${l.friendSharePct ?? ''}" placeholder="${p.loanSharePct}"></td>
+                </tr>`;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="plan-note" style="margin-top:12px;">
+          Fill these in as you work them out from the statements and CBS report. Banks you leave blank are simply left out of the maths. Trust Bank is set to 0% friend share because you pay it yourself; leave the “Friend repays” box blank on any bank to use the default share.
+          The "first payment month" lets the plan work out when each loan ends, so your float and tax-adjusted costs drop automatically.
+        </div>
+        <div class="plan-grid" style="margin-top:14px;">
+          <div>
+            <div class="field-label">Default share your friend repays (%)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="1" min="0" max="100" data-plan="loanSharePct" data-type="number" value="${p.loanSharePct}">
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">IRAS income tax</div><div class="page-meta">from your NOA</div></div>
+      <div class="panel-body">
+        <div class="plan-grid">
+          <div>
+            <div class="field-label">Year of assessment</div>
+            <input class="field-input" type="number" inputmode="numeric" step="1" data-plan="tax.yearOfAssessment" data-type="number" value="${p.tax.yearOfAssessment ?? ''}" placeholder="e.g. 2026">
+          </div>
+          <div>
+            <div class="field-label">Total tax payable (S$)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="tax.totalPayable" data-type="number" value="${p.tax.totalPayable ?? ''}" placeholder="from NOA">
+          </div>
+          <div>
+            <div class="field-label">GIRO instalments</div>
+            <input class="field-input" type="number" inputmode="numeric" step="1" min="1" max="60" data-plan="tax.instalments" data-type="number" value="${p.tax.instalments}">
+          </div>
+          <div>
+            <div class="field-label">First instalment month</div>
+            <input class="field-input" type="month" data-plan="tax.firstMonth" data-type="text" value="${p.tax.firstMonth ?? ''}" placeholder="YYYY-MM">
+          </div>
+          <div>
+            <div class="field-label">Friend's share of the tax (%)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="1" min="0" max="100" data-plan="tax.friendSharePct" data-type="number" value="${p.tax.friendSharePct}">
+          </div>
+        </div>
+        <div class="plan-note" style="margin-top:12px;">If you leave the first instalment month blank, the plan assumes it starts this month (the cautious choice).</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Buffers</div><div class="page-meta">filled before your goals</div></div>
+      <div class="panel-body">
+        <div class="plan-grid">
+          <div>
+            <div class="field-label">Float: months of fronted cash to hold</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.5" min="0" data-plan="floatMonths" data-type="number" value="${p.floatMonths}">
+          </div>
+          <div>
+            <div class="field-label">Float already set aside (S$)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="floatFunded" data-type="number" value="${p.floatFunded ?? 0}">
+          </div>
+          <div>
+            <div class="field-label">Emergency fund: months of your own costs</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.5" min="0" data-plan="emergencyMonths" data-type="number" value="${p.emergencyMonths}">
+          </div>
+          <div>
+            <div class="field-label">Emergency fund already set aside (S$)</div>
+            <input class="field-input" type="number" inputmode="decimal" step="0.01" min="0" data-plan="emergencyFunded" data-type="number" value="${p.emergencyFunded ?? 0}">
+          </div>
+        </div>
+        <div class="plan-note" style="margin-top:12px;">
+          The float is the cash that must be in your account each month to pay the banks and IRAS before your friend repays you.
+          It isn't spare money, so it's built first. ${planLiquidCash() > 0 ? 'Your Assets tab shows ' + fmtMoney(planLiquidCash()) + ' in savings and cash right now.' : ''}
+        </div>
+      </div>
+    </div>
+
+    <div id="planLedger"></div>
+    <div id="planBottom"></div>
+  `;
+
+  // inputs: save on change, then refresh only the computed sections (keeps your place in the form)
+  content.querySelectorAll('[data-plan]').forEach(el => {
+    el.addEventListener('change', async () => {
+      const stored = setPlanValue(el.dataset.plan, el.value, el.dataset.type);
+      if (el.dataset.type === 'number') el.value = stored === null || stored === undefined ? '' : stored;
+      await saveState(false);
+      refreshPlanResults();
+    });
+  });
+  content.querySelectorAll('[data-use-hint]').forEach(btn => btn.addEventListener('click', async () => {
+    const bank = PLAN_BANKS.find(b => b.key === btn.dataset.useHint);
+    const hint = planStatementHint(bank);
+    const l = state.savingsPlan.loans.find(x => x.key === bank.key);
+    l.monthlyInstalment = hint.monthly;
+    if (hint.principal !== null && !l.principal) l.principal = hint.principal;
+    await saveState(false);
+    renderAll();
+  }));
+  document.getElementById('planAddCard').addEventListener('click', async () => {
+    const id = genId('card');
+    p.cards.push({ id, label: '', amount: 0 });
+    await saveState(false);
+    renderPlanCards(id);
+    refreshPlanResults();
+  });
+
+  renderPlanCards();
+  refreshPlanResults();
+}
+
+function renderPlanCards(focusId) {
+  const p = state.savingsPlan;
+  const box = document.getElementById('planCards');
+  if (!box) return;
+  const known = (state.cardInventory || []).filter(c => c.isCard === 'yes').map(c => (c.bank + ' ' + (c.product || '')).trim());
+  if (!p.cards.length) {
+    box.innerHTML = `<div class="plan-note">No cards added. Add each card and type what you expect to put on it each month — this plan counts it as money you spend, not as a loan.</div>`;
+    return;
+  }
+  box.innerHTML = `
+    <datalist id="planCardNames">${known.map(k => `<option value="${escapeHtml(k)}"></option>`).join('')}</datalist>
+    ${p.cards.map(c => `
+      <div class="plan-ledger-row" style="gap:8px;">
+        <input class="field-input" style="flex:1; min-width:0;" list="planCardNames" placeholder="Card name" data-plan="cards.${c.id}.label" data-type="text" value="${escapeHtml(c.label)}">
+        <input class="field-input" style="width:130px; flex-shrink:0;" type="number" inputmode="decimal" step="0.01" min="0" placeholder="S$ / month" data-plan="cards.${c.id}.amount" data-type="number" value="${c.amount || ''}">
+        <button class="btn btn-sm btn-ghost" style="color:var(--signal-red);" data-remove-card="${c.id}">✕</button>
+      </div>`).join('')}
+  `;
+  box.querySelectorAll('[data-plan]').forEach(el => el.addEventListener('change', async () => {
+    const stored = setPlanValue(el.dataset.plan, el.value, el.dataset.type);
+    if (el.dataset.type === 'number') el.value = stored || '';
+    await saveState(false);
+    refreshPlanResults();
+  }));
+  box.querySelectorAll('[data-remove-card]').forEach(b => b.addEventListener('click', async () => {
+    p.cards = p.cards.filter(c => c.id !== b.dataset.removeCard);
+    await saveState(false);
+    renderPlanCards();
+    refreshPlanResults();
+  }));
+  if (focusId) { const el = box.querySelector(`[data-plan="cards.${focusId}.label"]`); if (el) el.focus(); }
+}
+
+function refreshPlanResults() {
+  if (!document.getElementById('planTop')) return;
+  renderPlanTop();
+  renderPlanLedger();
+  renderPlanBottom();
+}
+
+/* ---------- top: the verdict ---------- */
+function renderPlanTop() {
+  const p = state.savingsPlan;
+  const pay = planPay(p);
+  const m = planMonth(p, nowIdx(), pay.value);
+  const target = p.targetMonthly || 0;
+  const box = document.getElementById('planTop');
+
+  let verdictClass = 'info', verdict = 'Type your take-home pay below to see whether you can hit your saving target.';
+  let surplusColor = 'var(--ink-faint)';
+  if (pay.value !== null) {
+    if (m.surplus >= target) {
+      verdictClass = 'good'; surplusColor = 'var(--signal-green)';
+      verdict = `On track. After your own costs you have ${fmtMoney(m.surplus)} a month — that covers your ${fmtMoney(target)} target with ${fmtMoney(m.surplus - target)} to spare.`;
+    } else if (m.surplus > 0) {
+      verdictClass = 'warn'; surplusColor = 'var(--signal-amber)';
+      verdict = `Short by ${fmtMoney(target - m.surplus)} a month. At today's spending you can save ${fmtMoney(m.surplus)}. To reach ${fmtMoney(target)}, trim about ${fmtMoney(target - m.surplus)} from card or other spending.`;
+    } else {
+      verdictClass = 'bad'; surplusColor = 'var(--signal-red)';
+      verdict = `Your own costs are ${fmtMoney(-m.surplus)} a month more than your pay, so nothing can be saved yet. Spending needs to come down by at least ${fmtMoney(target - m.surplus)} to reach ${fmtMoney(target)}.`;
+    }
+  }
+
+  // worst case: friend stops paying everything
+  let worstHtml = '';
+  if (pay.value !== null && m.fronted > 0) {
+    const liquid = planLiquidCash();
+    let line;
+    if (m.worst >= target) line = `Even if your friend stopped repaying you, you would still clear ${fmtMoney(target)} a month.`;
+    else if (m.worst >= 0) line = `If your friend stopped repaying, you could still save ${fmtMoney(m.worst)} a month — under your target.`;
+    else {
+      line = `If your friend stopped repaying, you would be ${fmtMoney(-m.worst)} a month short.`;
+      if (liquid > 0) line += ` Your savings and cash on file (${fmtMoney(liquid)}) would cover about ${(liquid / -m.worst).toFixed(1)} months of that.`;
+    }
+    worstHtml = `<div class="plan-note" style="margin-top:12px;"><strong style="color:var(--ink-muted);">Stress test.</strong> ${line} The loans are in your name, so the banks come to you first.</div>`;
+  }
+
+  box.innerHTML = `
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">This month</div><div class="page-meta">${idxLabel(nowIdx())}</div></div>
+      <div class="panel-body">
+        <div class="plan-grid">
+          <div>
+            <div class="stat-label">Take-home pay</div>
+            <div class="stat-value" style="font-size:19px; ${pay.value === null ? 'color:var(--ink-faint);' : ''}">${pay.value === null ? 'not entered' : fmtMoney(pay.value)}</div>
+            <div class="stat-sub">${pay.source === 'log' ? 'from your salary log' : pay.source === 'manual' ? 'entered by you' : ' '}</div>
+          </div>
+          <div>
+            <div class="stat-label">Your own costs</div>
+            <div class="stat-value" style="font-size:19px;">${fmtMoney(m.ownCost)}</div>
+            <div class="stat-sub">spending ${fmtMoneyCompact(m.spend)}${m.loanOwn + m.taxOwn > 0 ? ' · loans/tax ' + fmtMoneyCompact(m.loanOwn + m.taxOwn) : ''}</div>
+          </div>
+          <div>
+            <div class="stat-label">Left to save</div>
+            <div class="stat-value" style="font-size:19px; color:${surplusColor};">${pay.value === null ? '—' : (m.surplus < 0 ? '−' : '') + fmtMoney(Math.abs(m.surplus))}</div>
+            <div class="stat-sub">target ${fmtMoney(target)}</div>
+          </div>
+          <div>
+            <div class="stat-label">Cash you front</div>
+            <div class="stat-value" style="font-size:19px; color:var(--signal-amber);">${fmtMoney(m.fronted)}</div>
+            <div class="stat-sub">friend repays ${fmtMoney(m.reimb)}</div>
+          </div>
+        </div>
+        <div class="plan-verdict ${verdictClass}"><span>${verdict}</span></div>
+        ${worstHtml}
+      </div>
+    </div>`;
+}
+
+/* ---------- friend ledger ---------- */
+function planOwedByFriend(p) {
+  return p.ledger.reduce((s, e) => s + (e.kind === 'repay' ? -e.amount : (e.friendPortion || 0)), 0);
+}
+
+function renderPlanLedger() {
+  const p = state.savingsPlan;
+  const box = document.getElementById('planLedger');
+  const owed = planOwedByFriend(p);
+  const m = planMonth(p, nowIdx(), null);
+  const ym = idxToYm(nowIdx());
+  const thisMonth = p.ledger.filter(e => (e.date || '').slice(0, 7) === ym);
+  const paidOut = thisMonth.filter(e => e.kind !== 'repay').reduce((s, e) => s + e.amount, 0);
+  const repaid = thisMonth.filter(e => e.kind === 'repay').reduce((s, e) => s + e.amount, 0);
+  const monthsBehind = m.reimb > 0 ? owed / m.reimb : 0;
+  const recent = [...p.ledger].sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 12);
+
+  let flag = '';
+  if (m.reimb > 0 && monthsBehind > 1.05) {
+    flag = `<div class="plan-verdict ${monthsBehind > 2 ? 'bad' : 'warn'}" style="margin-top:0; margin-bottom:14px;">Your friend is about ${monthsBehind.toFixed(1)} months behind on repaying you. Your float only covers ${p.floatMonths} month${p.floatMonths === 1 ? '' : 's'}.</div>`;
+  } else if (owed < -0.005) {
+    flag = `<div class="plan-verdict info" style="margin-top:0; margin-bottom:14px;">Repayments logged exceed what you've paid out by ${fmtMoney(-owed)} — a payment may be missing from the log.</div>`;
+  }
+
+  box.innerHTML = `
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header">
+        <div class="panel-title">What your friend owes you</div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap;">
+          <button class="btn btn-sm btn-ghost" id="planLogLoans">Log this month's loan payments</button>
+          ${planTaxActive(p.tax, nowIdx()) ? '<button class="btn btn-sm btn-ghost" id="planLogTax">Log tax instalment</button>' : ''}
+          <button class="btn btn-sm btn-primary" id="planLogRepay">+ Friend repaid me</button>
+        </div>
+      </div>
+      <div class="panel-body">
+        ${flag}
+        <div class="plan-grid" style="margin-bottom:14px;">
+          <div>
+            <div class="stat-label">Owed to you now</div>
+            <div class="stat-value" style="font-size:19px; color:${owed > 0.005 ? 'var(--signal-amber)' : 'var(--signal-green)'};">${fmtMoney(Math.max(0, owed))}</div>
+            <div class="stat-sub">${owed > 0.005 && m.reimb > 0 ? '≈ ' + monthsBehind.toFixed(1) + ' months of repayments' : owed > 0.005 ? ' ' : 'all settled'}</div>
+          </div>
+          <div>
+            <div class="stat-label">Paid out this month</div>
+            <div class="stat-value" style="font-size:19px;">${fmtMoney(paidOut)}</div>
+            <div class="stat-sub">of ${fmtMoney(m.fronted)} expected</div>
+          </div>
+          <div>
+            <div class="stat-label">Repaid this month</div>
+            <div class="stat-value" style="font-size:19px;">${fmtMoney(repaid)}</div>
+            <div class="stat-sub">of ${fmtMoney(m.reimb)} expected</div>
+          </div>
+        </div>
+        ${recent.length ? recent.map(e => `
+          <div class="plan-ledger-row">
+            <span style="width:62px; color:var(--ink-faint); font-size:11px; flex-shrink:0;">${fmtDateShort(e.date)}</span>
+            <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+              ${e.kind === 'repay' ? 'Friend repaid you' : e.kind === 'tax' ? 'IRAS tax instalment' : escapeHtml(e.bank || 'Loan') + ' instalment'}${e.note ? ' <span style="color:var(--ink-faint);">· ' + escapeHtml(e.note) + '</span>' : ''}
+            </span>
+            <span style="font-family:var(--font-mono); color:${e.kind === 'repay' ? 'var(--signal-green)' : 'var(--ink-primary)'};">${e.kind === 'repay' ? '+' : '−'}${fmtMoney(e.amount)}</span>
+            <button class="btn btn-sm btn-ghost" style="color:var(--ink-faint); padding:2px 8px;" data-del-ledger="${e.id}" title="Remove entry">✕</button>
+          </div>`).join('') : `<div class="plan-note">Nothing logged yet. When you pay the banks, tap “Log this month's loan payments”; when your friend sends money back, tap “Friend repaid me”. That keeps a running balance of what you're owed.</div>`}
+      </div>
+    </div>`;
+
+  document.getElementById('planLogLoans').addEventListener('click', () => planLogInstalments('loan'));
+  const taxBtn = document.getElementById('planLogTax');
+  if (taxBtn) taxBtn.addEventListener('click', () => planLogInstalments('tax'));
+  document.getElementById('planLogRepay').addEventListener('click', openPlanRepayModal);
+  box.querySelectorAll('[data-del-ledger]').forEach(b => b.addEventListener('click', async () => {
+    p.ledger = p.ledger.filter(e => e.id !== b.dataset.delLedger);
+    await saveState(false);
+    refreshPlanResults();
+  }));
+}
+
+async function planLogInstalments(kind) {
+  const p = state.savingsPlan;
+  const today = new Date();
+  const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+  const ym = iso.slice(0, 7);
+  let added = 0, skipped = 0;
+  if (kind === 'loan') {
+    p.loans.forEach(l => {
+      if (!planLoanActive(l, nowIdx())) return;
+      if (p.ledger.some(e => e.kind === 'loan' && e.bank === l.bank && (e.date || '').slice(0, 7) === ym)) { skipped++; return; }
+      p.ledger.push({ id: genId('led'), date: iso, kind: 'loan', bank: l.bank, amount: l.monthlyInstalment, friendPortion: l.monthlyInstalment * planLoanFriendPct(l, p) / 100, note: '' });
+      added++;
+    });
+  } else {
+    if (p.ledger.some(e => e.kind === 'tax' && (e.date || '').slice(0, 7) === ym)) skipped++;
+    else {
+      const amt = planTaxMonthly(p.tax);
+      p.ledger.push({ id: genId('led'), date: iso, kind: 'tax', bank: 'IRAS', amount: amt, friendPortion: amt * p.tax.friendSharePct / 100, note: '' });
+      added++;
+    }
+  }
+  if (!added && !skipped) { showToast('Enter an instalment amount first', 'error'); return; }
+  await saveState(false);
+  showToast(added ? `Logged ${added}${skipped ? ' (' + skipped + ' already logged this month)' : ''}` : 'Already logged for this month', added ? 'success' : 'info');
+  refreshPlanResults();
+}
+
+function openPlanRepayModal() {
+  const p = state.savingsPlan;
+  const root = document.getElementById('modal-root');
+  const t = new Date();
+  const today = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+  root.innerHTML = `
+    <div class="modal-overlay" id="repayOverlay">
+      <div class="modal-box" style="max-width:400px;">
+        <div class="modal-head"><div class="modal-title">Friend repaid me</div><button class="close-x" id="repayClose">✕</button></div>
+        <div class="modal-body">
+          <div class="form-grid-2 field-row">
+            <div><div class="field-label">Amount (S$)</div><input class="field-input" id="rp_amount" type="number" inputmode="decimal" step="0.01" min="0"></div>
+            <div><div class="field-label">Date received</div><input class="field-input" id="rp_date" type="date" value="${today}"></div>
+          </div>
+          <div class="field-row"><div class="field-label">Note (optional)</div><input class="field-input" id="rp_note" placeholder="e.g. PayNow, Nov instalments"></div>
+        </div>
+        <div class="modal-foot">
+          <button class="btn btn-ghost" id="repayCancel">Cancel</button>
+          <button class="btn btn-primary" id="repaySave">Save</button>
+        </div>
+      </div>
+    </div>`;
+  const close = () => { root.innerHTML = ''; };
+  document.getElementById('repayClose').addEventListener('click', close);
+  document.getElementById('repayCancel').addEventListener('click', close);
+  document.getElementById('repayOverlay').addEventListener('click', e => { if (e.target.id === 'repayOverlay') close(); });
+  document.getElementById('rp_amount').focus();
+  document.getElementById('repaySave').addEventListener('click', async () => {
+    const amount = parseFloat(document.getElementById('rp_amount').value);
+    const date = document.getElementById('rp_date').value;
+    if (isNaN(amount) || amount <= 0 || !date) { showToast('Enter an amount and date', 'error'); return; }
+    p.ledger.push({ id: genId('led'), date, kind: 'repay', bank: '', amount, friendPortion: 0, note: document.getElementById('rp_note').value.trim() });
+    await saveState(false);
+    close();
+    showToast('Logged', 'success');
+    refreshPlanResults();
+  });
+}
+
+/* ---------- bottom: loan schedule, where each saved dollar goes, 12-month outlook ---------- */
+function renderPlanBottom() {
+  const p = state.savingsPlan;
+  const pay = planPay(p);
+  const now = nowIdx();
+  const box = document.getElementById('planBottom');
+
+  // -- loan schedule
+  let totInst = 0, totRemain = 0, totPrin = 0;
+  const loanRows = p.loans.map(l => {
+    if (!(l.monthlyInstalment > 0)) return `<tr><td style="font-weight:600;">${escapeHtml(l.bank)}</td><td colspan="4" style="color:var(--ink-faint);">not entered yet</td></tr>`;
+    const r = planLoanRange(l);
+    const left = r ? Math.max(0, r.end - now + 1) : null;
+    const notStarted = r && r.start > now;
+    const remain = left === null ? null : (notStarted ? (l.tenureMonths || 60) : left) * l.monthlyInstalment;
+    totInst += l.monthlyInstalment; totPrin += l.principal || 0; if (remain !== null) totRemain += remain;
+    return `<tr>
+      <td style="font-weight:600;">${escapeHtml(l.bank)}</td>
+      <td class="num">${fmtMoney(l.monthlyInstalment)}</td>
+      <td class="num">${r ? idxLabel(r.end) : '<span style="color:var(--ink-faint);">add start month</span>'}</td>
+      <td class="num">${left === null ? '—' : notStarted ? 'starts ' + idxLabel(r.start) : left + ' left'}</td>
+      <td class="num">${remain === null ? '—' : fmtMoney(remain)}</td>
+    </tr>`;
+  }).join('');
+
+  // -- simulation
+  const sim = planSimulate(p, pay.value, 36);
+  const shown = sim.buckets.filter(b => b.target > 0);
+  const year = sim.rows.slice(0, 12);
+  const maxCum = Math.max(1, year[year.length - 1].cum);
+
+  const bucketsHtml = pay.value === null
+    ? `<div class="plan-note">Enter your pay to see where each month's saving goes.</div>`
+    : shown.length ? shown.map(b => {
+        const pct = Math.min(100, Math.round(b.funded / b.target * 100));
+        const when = b.alreadyFull ? 'Fully funded' : b.doneAt !== null ? 'Full by ' + idxLabel(b.doneAt) : 'Not full within 3 years';
+        return `
+        <div style="margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; gap:10px; font-size:12.5px; margin-bottom:5px;">
+            <span><span style="font-weight:600;">${escapeHtml(b.name)}</span> <span style="color:var(--ink-faint); font-size:11px;">· ${escapeHtml(b.sub)}</span></span>
+            <span style="font-family:var(--font-mono); color:var(--ink-muted); white-space:nowrap;">${fmtMoneyCompact(b.funded)} / ${fmtMoneyCompact(b.target)}</span>
+          </div>
+          <div class="plan-bar"><div style="width:${Math.max(pct, b.funded > 0 ? 2 : 0)}%;"></div></div>
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--ink-faint); margin-top:4px;">
+            <span>${b.thisMonth > 0 ? 'this month: ' + fmtMoney(b.thisMonth) : ' '}</span><span>${when}</span>
+          </div>
+        </div>`;
+      }).join('')
+    : `<div class="plan-note">Nothing to fill yet — add some loans, spending or a goal and the buffers appear here.</div>`;
+
+  const spareNow = sim.rows[0].spare;
+  const spareNote = pay.value !== null && sim.rows[0].planned > 0 && spareNow > 0.005
+    ? `<div class="plan-note" style="margin-top:4px;">${fmtMoney(spareNow)} of this month's saving has no bucket left to fill — free for a new goal, investing, or early repayment.</div>` : '';
+
+  const outlookHtml = pay.value === null ? '' : `
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Next 12 months</div><div class="page-meta">assumes pay and spending stay as entered</div></div>
+      <div class="panel-body" style="padding-top:10px;">
+        <div class="plan-scroll">
+          <table class="plan-table" style="min-width:560px;">
+            <thead><tr><th>Month</th><th class="num">You front</th><th class="num">Your own costs</th><th class="num">Left over</th><th class="num">Saved</th><th style="width:26%;">Total saved</th></tr></thead>
+            <tbody>
+              ${year.map(r => `
+                <tr>
+                  <td>${idxLabel(r.idx)}</td>
+                  <td class="num">${fmtMoneyCompact(r.fronted)}</td>
+                  <td class="num">${fmtMoneyCompact(r.ownCost)}</td>
+                  <td class="num" style="color:${r.surplus >= (p.targetMonthly || 0) ? 'var(--signal-green)' : r.surplus > 0 ? 'var(--signal-amber)' : 'var(--signal-red)'};">${r.surplus < 0 ? '−' : ''}${fmtMoneyCompact(Math.abs(r.surplus))}</td>
+                  <td class="num">${fmtMoneyCompact(r.planned)}</td>
+                  <td><div style="display:flex; align-items:center; gap:8px;"><div class="plan-bar" style="flex:1;"><div style="width:${r.cum / maxCum * 100}%;"></div></div><span style="font-family:var(--font-mono); font-size:11px; color:var(--ink-muted); min-width:52px; text-align:right;">${fmtMoneyCompact(r.cum)}</span></div></td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+        <div class="plan-note" style="margin-top:10px;">
+          In 12 months you would have saved <strong style="color:var(--ink-primary);">${fmtMoneyCompact(year[year.length - 1].cum)}</strong>${year[year.length - 1].cum < 12 * (p.targetMonthly || 0) ? ' — below ' + fmtMoneyCompact(12 * (p.targetMonthly || 0)) + ' because some months fall short of the target' : ''}.
+        </div>
+      </div>
+    </div>`;
+
+  box.innerHTML = `
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Where your saving goes</div><div class="page-meta">in this order</div></div>
+      <div class="panel-body">${bucketsHtml}${spareNote}</div>
+    </div>
+    ${outlookHtml}
+    <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header"><div class="panel-title">Loan schedule</div><div class="page-meta">remaining = months left × instalment, interest included</div></div>
+      <div class="panel-body" style="padding-top:10px;">
+        <div class="plan-scroll">
+          <table class="plan-table" style="min-width:520px;">
+            <thead><tr><th>Bank</th><th class="num">Per month</th><th class="num">Last payment</th><th class="num">Time left</th><th class="num">Still to pay</th></tr></thead>
+            <tbody>${loanRows}
+              <tr class="plan-total"><td>Total</td><td class="num">${fmtMoney(totInst)}</td><td></td><td></td><td class="num">${fmtMoney(totRemain)}</td></tr>
+            </tbody>
+          </table>
+        </div>
+        ${totPrin > 0 ? `<div class="plan-note" style="margin-top:10px;">Total borrowed across these banks: ${fmtMoney(totPrin)}.</div>` : ''}
+      </div>
+    </div>`;
+}
+</script>
+<script>
+/* ============================================================
    TAB: UPLOAD STATEMENT  (the embedded-AI feature)
    ============================================================ */
 function renderUploadTab(content) {
@@ -2930,6 +3671,7 @@ document.getElementById('importBackupInput').addEventListener('change', (e) => {
       if (!state.budgetCategories) state.budgetCategories = JSON.parse(JSON.stringify(SEED_DATA.budgetCategories));
       if (!state.subscriptions) state.subscriptions = [];
       if (!state.creditBureau) state.creditBureau = null;
+      ensureSavingsPlan();
       await saveState(false);
       close();
       showToast('Backup imported', 'success');

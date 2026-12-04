@@ -392,7 +392,6 @@
   .due-row-led.led-amber { background: var(--signal-amber); box-shadow: 0 0 0 3px var(--signal-amber-dim); }
   .due-row-led.led-yellow { background: #E8D44D; box-shadow: 0 0 0 3px rgba(232,212,77,0.14); }
   .due-row-led.led-green { background: var(--signal-green); box-shadow: 0 0 0 3px var(--signal-green-dim); }
-  .due-row-led.led-blue { background: var(--signal-blue); box-shadow: 0 0 0 3px var(--signal-blue-dim); }
   .due-row-led.led-gray { background: var(--ink-faint); box-shadow: 0 0 0 3px rgba(124,136,150,0.1); }
 
   .due-row-bank { flex: 1; min-width: 0; }
@@ -428,9 +427,6 @@
   .btn-ghost { background: transparent; border-color: transparent; color: var(--ink-muted); }
   .btn-ghost:hover { color: var(--ink-primary); background: var(--bg-panel-hover); }
   .btn-sm { padding: 6px 12px; font-size: 12px; }
-  .btn-status {
-    padding: 6px 10px; font-size: 11.5px; border-radius: 100px;
-  }
 
   /* ---- Toggle / select pill ---- */
   select.status-select {
@@ -809,7 +805,7 @@
 
   <aside class="sidebar">
     <div class="brand">
-      <div class="brand-mark">DC</div>
+      <div class="brand-mark">NC</div>
       <div class="brand-text">
         <div class="brand-title">Net Worth Console</div>
         <div class="brand-sub">Assets & Debts · SGD</div>
@@ -828,7 +824,7 @@
       <button class="reset-link" id="backupBtn" style="color:var(--ink-muted);">Download backup (JSON)</button>
       <button class="reset-link" id="importBackupBtn" style="color:var(--ink-muted);">Import backup (JSON)</button>
       <input type="file" id="importBackupInput" accept=".json" style="display:none;">
-      <button class="reset-link" id="resetBtn">Reset to last upload</button>
+      <button class="reset-link" id="resetBtn" style="color:var(--signal-red);">Erase all data…</button>
       <button class="reset-link" id="signOutBtn" style="display:none;">Sign out</button>
     </div>
   </aside>
@@ -950,6 +946,10 @@ const ICONS = {
    STORAGE
    ============================================================ */
 function backfillState() {
+  if (!state.accounts) state.accounts = [];
+  if (!state.loans) state.loans = [];
+  if (!state.otherBalances) state.otherBalances = [];
+  if (!state.lastUpdated) state.lastUpdated = new Date().toISOString();
   if (!state.uploadHistory) state.uploadHistory = [];
   if (!state.assets) state.assets = [];
   if (!state.cardInventory) state.cardInventory = [];
@@ -1152,7 +1152,7 @@ function calcTotals() {
 function renderNav() {
   const nav = document.getElementById('navList');
   nav.innerHTML = TABS.map(t => `
-    <button class="nav-item ${activeTab === t.key ? 'active' : ''}" data-tab="${t.key}">
+    <button class="nav-item ${activeTab === t.key ? 'active' : ''}" data-tab="${t.key}" title="${t.label}" aria-label="${t.label}"${activeTab === t.key ? ' aria-current="page"' : ''}>
       <span class="nav-icon">${ICONS[t.icon]}</span>
       <span class="nav-label">${t.label}</span>
     </button>
@@ -1170,12 +1170,14 @@ function switchTab(key) {
 function renderSummaryStrip() {
   const t = calcTotals();
   const totalOut = t.loanOutstanding + t.otherOutstanding;
+  // "DBS" and "DBS Bank" are the same bank: group on the first word of the name.
+  const bankCount = new Set(state.loans.map(l => normalizeBank((l.bank || '').split(/[\s(]/)[0]))).size;
   const strip = document.getElementById('summaryStrip');
   strip.innerHTML = `
     <div class="stat-tile accent-cyan">
       <div class="stat-label">Total Outstanding</div>
       <div class="stat-value">${fmtMoneyCompact(totalOut)}</div>
-      <div class="stat-sub">${t.loanCount} instalment plans · 8 banks</div>
+      <div class="stat-sub">${t.loanCount} instalment plan${t.loanCount === 1 ? '' : 's'} · ${bankCount} bank${bankCount === 1 ? '' : 's'}</div>
     </div>
     <div class="stat-tile">
       <div class="stat-label">Monthly Load</div>
@@ -1366,6 +1368,18 @@ function renderOverviewTab(content) {
    TAB: ACCOUNTS
    ============================================================ */
 function renderAccountsTab(content) {
+  if (!state.accounts.length) {
+    content.innerHTML = `
+      <div class="empty-state" style="padding:60px 20px;">
+        <div class="empty-state-icon">🏦</div>
+        <div class="empty-state-text" style="font-size:14px; margin-bottom:18px; max-width:380px; margin-left:auto; margin-right:auto;">
+          No accounts yet. Upload a bank or credit card statement and it will appear here with its balance and due date.
+        </div>
+        <button class="btn btn-primary" id="accGoUpload">Upload a statement</button>
+      </div>`;
+    document.getElementById('accGoUpload').addEventListener('click', () => switchTab('upload'));
+    return;
+  }
   content.innerHTML = `
     <div class="card-grid">
       ${state.accounts.map(a => `
@@ -1450,7 +1464,7 @@ function renderCardsTab(content) {
     </div>
 
     <div style="padding:14px 4px 0; font-size:11.5px; color:var(--ink-faint); line-height:1.6;">
-      No debit card information appears anywhere across the uploaded statements. If you do hold a debit card, it isn't visible from these documents — a savings/current account statement would be needed to confirm one.
+      Debit cards don't show up on loan or credit card statements. A savings or current account statement is needed to confirm one.
     </div>
   `;
 }
@@ -1731,7 +1745,7 @@ function renderBudgetTab(content) {
       </div>
     </div>
     <div style="padding:14px 4px 0; font-size:11.5px; color:var(--ink-faint); line-height:1.6;">
-      Categories are a generic starting point — no actual spending has been found in any uploaded statement so far (everything uploaded to date has been loans, fees, and interest). Type figures in directly, or they'll update automatically once a statement with real spending is uploaded.
+      Categories are a generic starting point. Type your monthly budget and what you actually spent for each one.
     </div>
   `;
 
@@ -1766,7 +1780,7 @@ function renderSubscriptionsTab(content) {
       <div class="empty-state" style="padding:60px 20px;">
         <div class="empty-state-icon">🔁</div>
         <div class="empty-state-text" style="font-size:14px; margin-bottom:18px; max-width:400px; margin-left:auto; margin-right:auto;">
-          No subscriptions or recurring charges have been identified in any uploaded statement so far. Add any you know about, or they'll be caught automatically if a future statement shows one.
+          No subscriptions added yet. Add the recurring charges you know about, such as streaming, phone or gym.
         </div>
         <button class="btn btn-primary" id="openAddSubModal">+ Add a subscription</button>
       </div>
@@ -2038,7 +2052,7 @@ function renderAssetsTab(content) {
         <div class="empty-state" style="padding:50px 20px;">
           <div class="empty-state-icon">🪙</div>
           <div class="empty-state-text" style="font-size:14px; margin-bottom:18px; max-width:380px; margin-left:auto; margin-right:auto;">
-            Nothing tracked here yet — none of your uploads so far have been savings or CPF statements. Add one to start building a real net worth picture.
+            Nothing tracked here yet. Upload a savings or CPF statement, or add an account by hand, to start building your net worth picture.
           </div>
           <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
             <button class="btn btn-primary" id="goUploadAsset">Upload a statement</button>
@@ -3663,15 +3677,7 @@ document.getElementById('importBackupInput').addEventListener('change', (e) => {
     document.getElementById('importConfirmOverlay').addEventListener('click', (ev) => { if (ev.target.id === 'importConfirmOverlay') close(); });
     document.getElementById('importConfirmGo').addEventListener('click', async () => {
       state = parsed;
-      // Backfill any fields added in later versions, same as loadState's normal backfill.
-      if (!state.uploadHistory) state.uploadHistory = [];
-      if (!state.assets) state.assets = [];
-      if (!state.cardInventory) state.cardInventory = [];
-      if (!state.goals) state.goals = [];
-      if (!state.budgetCategories) state.budgetCategories = JSON.parse(JSON.stringify(SEED_DATA.budgetCategories));
-      if (!state.subscriptions) state.subscriptions = [];
-      if (!state.creditBureau) state.creditBureau = null;
-      ensureSavingsPlan();
+      backfillState();   // fill in any fields added in later app versions
       await saveState(false);
       close();
       showToast('Backup imported', 'success');
@@ -3688,28 +3694,41 @@ document.getElementById('resetBtn').addEventListener('click', () => {
     <div class="modal-overlay" id="confirmOverlay">
       <div class="modal-box" style="max-width:400px;">
         <div class="modal-head">
-          <div class="modal-title">Reset all data?</div>
+          <div class="modal-title">Erase all data?</div>
           <button class="close-x" id="confirmClose">✕</button>
         </div>
         <div class="modal-body">
-          <p style="font-size:13px; color:var(--ink-muted); line-height:1.6;">This clears anything added through Upload Statement and restores the dashboard to your last confirmed statements. This can't be undone.</p>
+          <p style="font-size:13px; color:var(--ink-muted); line-height:1.6; margin-bottom:12px;">
+            This deletes <strong style="color:var(--ink-primary);">everything</strong> in the app — loans, accounts, assets, goals, your Savings Plan and the friend ledger — and the synced copy too if you're signed in. The app goes back to blank. This can't be undone.
+          </p>
+          <p style="font-size:13px; color:var(--ink-muted); line-height:1.6; margin-bottom:14px;">
+            Tip: use “Download backup (JSON)” first if you might want it back.
+          </p>
+          <div class="field-label">Type ERASE to confirm</div>
+          <input class="field-input" id="confirmText" autocomplete="off" autocapitalize="characters" placeholder="ERASE">
         </div>
         <div class="modal-foot">
           <button class="btn btn-ghost" id="confirmCancel">Cancel</button>
-          <button class="btn" style="background:var(--signal-red); border-color:var(--signal-red); color:#1a0505;" id="confirmGo">Reset</button>
+          <button class="btn" style="background:var(--signal-red); border-color:var(--signal-red); color:#1a0505; opacity:0.4;" id="confirmGo" disabled>Erase everything</button>
         </div>
       </div>
     </div>
   `;
   const close = () => { root.innerHTML = ''; };
+  const go = document.getElementById('confirmGo');
+  document.getElementById('confirmText').addEventListener('input', (e) => {
+    const ok = e.target.value.trim().toUpperCase() === 'ERASE';
+    go.disabled = !ok; go.style.opacity = ok ? '1' : '0.4';
+  });
   document.getElementById('confirmClose').addEventListener('click', close);
   document.getElementById('confirmCancel').addEventListener('click', close);
   document.getElementById('confirmOverlay').addEventListener('click', (e) => { if (e.target.id === 'confirmOverlay') close(); });
-  document.getElementById('confirmGo').addEventListener('click', async () => {
+  go.addEventListener('click', async () => {
     state = JSON.parse(JSON.stringify(SEED_DATA));
+    backfillState();
     await saveState(false);
     close();
-    showToast('Reset to last known statements', 'info');
+    showToast('All data erased', 'info');
     renderAll();
   });
 });

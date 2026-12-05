@@ -957,6 +957,7 @@ function backfillState() {
   if (!state.budgetCategories) state.budgetCategories = JSON.parse(JSON.stringify(SEED_DATA.budgetCategories));
   if (!state.subscriptions) state.subscriptions = [];
   if (!state.creditBureau) state.creditBureau = null;
+  if (!state.uploadSettings) state.uploadSettings = { mode: 'auto', loanOnlyBanks: ['CIMB'] };
   ensureSavingsPlan();
 }
 
@@ -3171,6 +3172,26 @@ function renderUploadTab(content) {
     </div>
 
     <div class="panel" style="margin-bottom:14px;">
+      <div class="panel-header">
+        <div class="panel-title">How should statements be read?</div>
+        <div class="page-meta">stops loans being filed as assets</div>
+      </div>
+      <div class="panel-body">
+        <div class="field-row">
+          <div class="field-label">This upload is</div>
+          <select class="field-input" id="uploadModeSelect">
+            ${[['auto','Auto-detect (uses the bank list below)'],['debt','A loan or credit card statement'],['asset','A savings, CPF or payslip document']].map(([v,l]) => `<option value="${v}" ${state.uploadSettings.mode===v?'selected':''}>${l}</option>`).join('')}
+          </select>
+        </div>
+        <div class="field-label">Banks where I only have loans (no savings account)</div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:6px;" id="loanOnlyChips">
+          ${PLAN_BANKS.map(b => { const on = state.uploadSettings.loanOnlyBanks.includes(b.name === 'Citi' ? 'Citibank' : b.name) || state.uploadSettings.loanOnlyBanks.includes(b.name); return `<button class="btn btn-sm ${on ? 'btn-primary' : 'btn-ghost'}" style="${on ? '' : 'border-color:var(--border-hairline);'}" data-loanonly="${escapeHtml(b.name)}">${on ? '✓ ' : ''}${escapeHtml(b.name)}</button>`; }).join('')}
+        </div>
+        <div class="plan-note" style="margin-top:10px;">Anything from a ticked bank is always read as a loan, even if the statement looks like an account statement.</div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-bottom:14px;">
       <div class="panel-body">
         <div class="upload-zone" id="uploadZone" tabindex="0" role="button" aria-label="Upload a bank statement">
           <div class="upload-zone-icon">📄</div>
@@ -3207,6 +3228,20 @@ function renderUploadTab(content) {
     if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
   });
   fileInput.addEventListener('change', (e) => { if (e.target.files.length) handleFile(e.target.files[0]); });
+
+  document.getElementById('uploadModeSelect').addEventListener('change', async (e) => {
+    state.uploadSettings.mode = e.target.value;
+    await saveState(false);
+  });
+  document.querySelectorAll('[data-loanonly]').forEach(btn => btn.addEventListener('click', async () => {
+    const name = btn.dataset.loanonly;
+    const list = state.uploadSettings.loanOnlyBanks;
+    const alias = name === 'Citi' ? ['Citi', 'Citibank'] : [name];
+    const on = list.some(x => alias.includes(x));
+    state.uploadSettings.loanOnlyBanks = on ? list.filter(x => !alias.includes(x)) : [...list, name];
+    await saveState(false);
+    renderAll();
+  }));
 
   document.getElementById('uploadTabBackupBtn').addEventListener('click', downloadBackupFile);
   document.getElementById('uploadTabImportBtn').addEventListener('click', triggerImportBackup);
@@ -3296,59 +3331,100 @@ Rules for either kind:
 - Leave any field null if it is genuinely not stated on the document. Never guess, estimate, or invent a number.
 - Keep the JSON compact (no extra whitespace/newlines) since output length is limited.`;
 
-async function handleFile(file) {
+// Is this bank one where the user has told us they only have loans (no savings/deposit account)?
+function isLoanOnlyBank(bankName) {
+  const n = normalizeBank(bankName);
+  if (!n) return false;
+  return (state.uploadSettings.loanOnlyBanks || []).some(b => {
+    const k = normalizeBank(b).slice(0, 4);
+    return k && n.includes(k);
+  });
+}
+
+function buildExtractionPrompt(forceKind) {
+  const loanOnly = state.uploadSettings.loanOnlyBanks || [];
+  let extra = '';
+  if (loanOnly.length) {
+    extra += `\n\nIMPORTANT CONTEXT FROM THE USER: they hold NO savings, current or deposit accounts at: ${loanOnly.join(', ')}. Every document from those banks is documentKind "debt" — even if it is laid out like an account statement, lists transactions, GIRO deductions or monthly instalment debits. If it is not clearly a credit card, use accountType "Personal Loan".`;
+  }
+  if (forceKind === 'debt') extra += `\n\nTHE USER HAS CONFIRMED THIS DOCUMENT IS A LOAN OR CREDIT CARD STATEMENT. documentKind MUST be "debt" and you MUST use the debt schema. Never use the asset schema.`;
+  if (forceKind === 'asset') extra += `\n\nTHE USER HAS CONFIRMED THIS DOCUMENT IS A SAVINGS, CPF, CASH, INVESTMENT OR PAYSLIP DOCUMENT. documentKind MUST be "asset" and you MUST use the asset schema.`;
+  return EXTRACTION_PROMPT + extra;
+}
+
+async function callExtraction(apiKey, mediaType, base64, forceKind) {
+  const isPdf = mediaType === 'application/pdf';
+  const response = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: MODEL,
+      max_tokens: 1000,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: isPdf ? 'document' : 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
+          { type: 'text', text: buildExtractionPrompt(forceKind) }
+        ]
+      }]
+    })
+  });
+  if (!response.ok) {
+    const errBody = await response.text().catch(() => '');
+    throw new Error('API responded with status ' + response.status + (errBody ? ' — ' + errBody.slice(0, 200) : ''));
+  }
+  const data = await response.json();
+  const rawText = (data.content || []).map(b => b.text || '').join('');
+  const cleaned = rawText.replace(/```json|```/g, '').trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch (parseErr) {
+    throw new Error('Could not understand the response — try a clearer scan or a different page of the statement.');
+  }
+}
+
+let __lastUploadFile = null;
+
+async function handleFile(file, forceKindOverride) {
   const apiKey = localStorage.getItem(API_KEY_STORAGE);
   if (!apiKey) {
     showToast('Enter your Anthropic API key above first', 'error');
     return;
   }
+  __lastUploadFile = file;
 
   const zone = document.getElementById('uploadZone');
   const title = document.getElementById('uploadZoneTitle');
-  const originalTitle = title.textContent;
-  title.innerHTML = '<span class="loading-spinner"></span> Reading ' + escapeHtml(file.name) + ' …';
+  const originalTitle = title ? title.textContent : '';
+  if (title) title.innerHTML = '<span class="loading-spinner"></span> Reading ' + escapeHtml(file.name) + ' …';
 
   try {
     const base64 = await fileToBase64(file);
     const mediaType = file.type || (file.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
-    const isPdf = mediaType === 'application/pdf';
+    const mode = state.uploadSettings.mode;
+    let forceKind = forceKindOverride || (mode === 'debt' || mode === 'asset' ? mode : null);
 
-    const response = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': apiKey,
-        'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true'
-      },
-      body: JSON.stringify({
-        model: MODEL,
-        max_tokens: 1000,
-        messages: [{
-          role: 'user',
-          content: [
-            { type: isPdf ? 'document' : 'image', source: { type: 'base64', media_type: mediaType, data: base64 } },
-            { type: 'text', text: EXTRACTION_PROMPT }
-          ]
-        }]
-      })
-    });
+    let extracted = await callExtraction(apiKey, mediaType, base64, forceKind);
 
-    if (!response.ok) {
-      const errBody = await response.text().catch(() => '');
-      throw new Error('API responded with status ' + response.status + (errBody ? ' — ' + errBody.slice(0, 200) : ''));
-    }
-    const data = await response.json();
-    const rawText = (data.content || []).map(b => b.text || '').join('');
-    const cleaned = rawText.replace(/```json|```/g, '').trim();
-    let extracted;
-    try {
-      extracted = JSON.parse(cleaned);
-    } catch (parseErr) {
-      throw new Error('Could not understand the response — try a clearer scan or a different page of the statement.');
+    // Safety net: if the result contradicts what we know, ask once more with the kind pinned.
+    // - the user pinned a kind but the model returned the other one
+    // - the bank is one the user only has loans with, but it came back as an asset
+    const bankName = extracted.bank || extracted.institution || '';
+    let mustBe = forceKind;
+    if (!mustBe && extracted.documentKind === 'asset' && isLoanOnlyBank(bankName)) mustBe = 'debt';
+    if (mustBe && extracted.documentKind !== mustBe) {
+      extracted = await callExtraction(apiKey, mediaType, base64, mustBe);
+      if (extracted.documentKind !== mustBe) {
+        throw new Error('This document could not be read as ' + (mustBe === 'debt' ? 'a loan' : 'an asset') + '. Try a clearer page, such as the one showing the monthly instalment and outstanding balance.');
+      }
     }
 
-    title.textContent = originalTitle;
+    if (title) title.textContent = originalTitle;
     if (extracted.documentKind === 'asset') {
       openAssetExtractionModal(extracted, file.name);
     } else {
@@ -3356,7 +3432,7 @@ async function handleFile(file) {
     }
   } catch (err) {
     console.error(err);
-    title.textContent = originalTitle;
+    if (title) title.textContent = originalTitle;
     showToast('Could not read that file: ' + err.message, 'error');
   }
 }
@@ -3430,6 +3506,7 @@ function openAssetExtractionModal(extracted, filename) {
           ${rowsHtml}
         </div>
         <div class="modal-foot">
+          ${__lastUploadFile ? '<button class="btn btn-ghost" id="assetExtractNotAsset" style="margin-right:auto;">This is a loan, not an asset</button>' : ''}
           <button class="btn btn-ghost" id="assetExtractCancel">Cancel</button>
           <button class="btn btn-primary" id="assetExtractConfirm" ${(extracted.assets||[]).length===0 ? 'disabled' : ''}>Confirm & save</button>
         </div>
@@ -3439,6 +3516,8 @@ function openAssetExtractionModal(extracted, filename) {
   const close = () => { root.innerHTML = ''; __pendingAssetExtraction = null; };
   document.getElementById('assetExtractClose').addEventListener('click', close);
   document.getElementById('assetExtractCancel').addEventListener('click', close);
+  const notAssetBtn = document.getElementById('assetExtractNotAsset');
+  if (notAssetBtn) notAssetBtn.addEventListener('click', () => { const f = __lastUploadFile; close(); if (f) handleFile(f, 'debt'); });
   document.getElementById('assetExtractOverlay').addEventListener('click', (e) => { if (e.target.id === 'assetExtractOverlay') close(); });
   document.getElementById('assetExtractConfirm').addEventListener('click', async () => {
     const institution = extracted.institution || 'Unknown institution';
